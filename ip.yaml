@@ -1,10 +1,11 @@
 name: verigpu
 version: 0.1.0
-spec: '0.3'
+spec: '2.0'
 kind: ip
+layer: L4
 lang: sv
 identity:
-  slug: verigpu-tapeout-foreign
+  slug: verigpu-openxirang-foreign
   display_name: VeriGPU
   summary: Hugh Perkins's open-source GPU for machine learning, taken as a black box.
   category: accelerator
@@ -19,13 +20,29 @@ contract:
     shape: none
     aw: 32
     dw: 32
+socket:
+  kind: accel
+  tier: S
+  iface: MemManager
+  coherent: false
 params:
-  # 上游的位宽与寄存器数写在 $unit 层的 parameter 里，-G 覆盖不到。
-  # 存储大小是唯一能换的：三份 mem_*.sv 只差 memory_size 一个值
   mem:
     type: choice
-    values: [small, large, 16mb]
+    values:
+    - small
+    - large
+    - 16mb
     default: large
+test:
+  upstream:
+  - name: examples
+    task: examples
+    timeout: 1800
+    when:
+      mem: large
+  - name: unit
+    task: unit
+    timeout: 900
 emit:
 - kind: foreign
   lang: sv
@@ -45,9 +62,15 @@ emit:
   - third_party/verigpu/src/int/mul_pipeline_32bit.sv
   - third_party/verigpu/src/int/int_div_regfile.sv
   - third_party/verigpu/src/core.sv
-  - { path: third_party/verigpu/src/mem_small.sv, when: { mem: small } }
-  - { path: third_party/verigpu/src/mem_large.sv, when: { mem: large } }
-  - { path: third_party/verigpu/src/mem_16mb.sv, when: { mem: 16mb } }
+  - path: third_party/verigpu/src/mem_small.sv
+    when:
+      mem: small
+  - path: third_party/verigpu/src/mem_large.sv
+    when:
+      mem: large
+  - path: third_party/verigpu/src/mem_16mb.sv
+    when:
+      mem: 16mb
   - third_party/verigpu/src/global_mem_controller.sv
   - third_party/verigpu/src/gpu_controller.sv
   - third_party/verigpu/src/gpu_die.sv
@@ -79,23 +102,19 @@ emit:
   - 位宽、寄存器数写在上游 `const.sv` 的 $unit 层，本版不可配
   - 全局存储是 die 里的寄存器数组，不是存储宏；16mb 那档只适合仿真
   - 指令集只是大致照 RISC-V，冲突处以上游为准
-diagnostics:
-  # 上游多处先用后声明（chunked_add_task.sv 的 adder_width）
-  allow: [slang:UsedBeforeDeclared]
 tasks:
   examples:
-    run: "bash -c 'set -e; mkdir -p build; n=0; for p in examples/direct/*.asm; do python3 run.py --name $p; n=$((n+1)); done; test $n -gt 0'"
+    run: bash -c 'set -e; mkdir -p build; n=0; for p in examples/direct/*.asm; do
+      python3 run.py --name $p; n=$((n+1)); done; test $n -gt 0'
     cwd: third_party/verigpu
     desc: 上游的汇编示例逐个跑，输出与 expected 逐行比对
   unit:
-    run: "bash -c 'mkdir -p build && bash test/behav/run_sv_unit_tests.sh'"
+    run: bash -c 'mkdir -p build && bash test/behav/run_sv_unit_tests.sh'
     cwd: third_party/verigpu
     desc: 上游的浮点、整数除法与存储单元测试
-test:
-  upstream:
-  # run.py 写死用 mem_large.sv，别的档跑它等于没换存储
-  - { name: examples, task: examples, timeout: 1800, when: { mem: large } }
-  - { name: unit, task: unit, timeout: 900 }
 targets:
   foreign:
     driver: foreign
+diagnostics:
+  allow:
+  - slang:UsedBeforeDeclared
