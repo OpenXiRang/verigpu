@@ -13,7 +13,7 @@ identity:
   - gpu
   ip_family: verigpu
   integration_profile: []
-  maturity: planned
+  maturity: simulated
 contract:
   version: 1
   ctrl:
